@@ -16,22 +16,22 @@ tasks = [
 ]
 
 
-def infer(model, name, datatype, value, output):
+def infer(client, model, name, datatype, value, output):
     item = http.InferInput(name, value.shape, datatype)
     item.set_data_from_numpy(value)
     return client.infer(model, [item]).as_numpy(output)
 
 
-def text(prompt):
+def text(client, prompt):
     value = np.array([[prompt.encode()]], dtype=object)
-    return infer("text_fm", "prompt", "BYTES", value, "answer")[0, 0].decode().strip()
+    return infer(client, "text_fm", "prompt", "BYTES", value, "answer")[0, 0].decode().strip()
 
 
-def execute(selected, task):
+def execute(client, selected, task):
     if selected == "text_fm":
-        return {"answer": text(task)}
+        return {"answer": text(client, task)}
     pixels = (np.arange(224 * 224 * 3) % 251).astype(np.uint8).reshape(1, 224, 224, 3)
-    embedding = infer("image_fm", "pixels", "UINT8", pixels, "embedding")
+    embedding = infer(client, "image_fm", "pixels", "UINT8", pixels, "embedding")
     if embedding.shape != (1, 384) or not np.isfinite(embedding).all():
         raise ValueError("Unexpected vision embedding")
     return {
@@ -67,6 +67,7 @@ def run_tasks(run):
                 },
             ) as decision:
                 selected = text(
+                    client,
                     "Classify the following quoted task by modality.\nTask: "
                     + json.dumps(task)
                     + "\nWhich tool is appropriate for this task? Choose text_fm (language) or image_fm (visual features). Reply with the tool name only."
@@ -82,7 +83,7 @@ def run_tasks(run):
                     inputs=task,
                     attributes={"model": model["repo"], "revision": model["revision"]},
                 ) as call:
-                    output = execute(selected, task)
+                    output = execute(client, selected, task)
                     call.set_output(output)
             else:
                 output = {"error": "invalid tool selection"}

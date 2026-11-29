@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import numpy as np
 import torch
@@ -6,6 +7,12 @@ from transformers import AutoModel, AutoModelForCausalLM, AutoTokenizer
 from pytriton.decorators import batch
 from pytriton.model_config import ModelConfig, Tensor
 from pytriton.triton import Triton, TritonConfig
+
+max_tokens = int(os.environ.get("FM_MAX_NEW_TOKENS", "24"))
+temperature = float(os.environ.get("FM_TEMPERATURE", "0"))
+if not 1 <= max_tokens <= 4096 or not 0 <= temperature <= 2:
+    raise ValueError("Expected FM_MAX_NEW_TOKENS in [1, 4096] and FM_TEMPERATURE in [0, 2]")
+sampling = {"do_sample": True, "temperature": temperature} if temperature else {"do_sample": False}
 
 models = json.loads(Path("models.json").read_text())
 text_path = models["text"]["path"]
@@ -32,8 +39,8 @@ def text_infer(prompt):
             generated = language.generate(
                 tokens,
                 attention_mask=torch.ones_like(tokens),
-                max_new_tokens=24,
-                do_sample=False,
+                max_new_tokens=max_tokens,
+                **sampling,
             )
             answer = tokenizer.decode(
                 generated[0, tokens.shape[1] :], skip_special_tokens=True
