@@ -85,9 +85,10 @@ def main():
             raise RuntimeError("Start server.py and wait for text_fm to become ready")
     directory = Path("outputs/swarms") / uuid4().hex
     directory.mkdir(parents=True)
-    session = (RecordingSession.from_config(args.riso_config, kind="serving") if args.riso_config else
-               RecordingSession(project="triton-fm-routing", directory="outputs/records",
-                                kind="serving", upload=False))
+    if args.riso_config:
+        session = RecordingSession.from_config(args.riso_config, kind="serving")
+    else:
+        session = RecordingSession.from_config(kind="serving")
     print(f"Team logs: {directory}\nSDK records: {session.directory}", flush=True)
     if session.directory is None:
         raise RuntimeError("Recording session could not start")
