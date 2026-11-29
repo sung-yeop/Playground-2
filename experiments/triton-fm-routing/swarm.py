@@ -7,10 +7,9 @@ from pathlib import Path
 import time
 from uuid import uuid4
 
+import numpy as np
 from risorius_rl import RecordingSession
 from tritonclient import http
-
-from pilot import text
 
 
 APPROACHES = (
@@ -19,6 +18,14 @@ APPROACHES = (
     "Look for a counterexample to a tempting shortcut.",
     "Identify necessary assumptions and test one of them.",
 )
+
+
+def generate_text(client, prompt):
+    value = np.array([[prompt.encode("utf-8")]], dtype=object)
+    item = http.InferInput("prompt", value.shape, "BYTES")
+    item.set_data_from_numpy(value)
+    result = client.infer("text_fm", [item]).as_numpy("answer")
+    return result[0, 0].decode("utf-8").strip()
 
 
 def investigate(index, args, directory, recording, version):
@@ -51,7 +58,7 @@ def investigate(index, args, directory, recording, version):
                         )
                     with recording.span(role, kind="llm", inputs={"prompt": prompt},
                                         attributes={"model_version": version}) as call:
-                        answer = text(client, prompt)
+                        answer = generate_text(client, prompt)
                         call.set_output({"answer": answer})
                     if role == "proposer":
                         draft = answer
@@ -66,12 +73,17 @@ def investigate(index, args, directory, recording, version):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--question", required=True)
-    parser.add_argument("--teams", type=int, default=4)
-    parser.add_argument("--parallel", type=int, default=2)
-    parser.add_argument("--rounds", type=int, default=2)
-    parser.add_argument("--riso-config", type=Path)
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+        epilog="Run from this directory with server.py running. Read each team's conversation "
+               "in outputs/swarms/<run>/team-*.jsonl. SDK recording follows riso.yaml.",
+    )
+    parser.add_argument("--question", required=True, help="Research question shared by all teams")
+    parser.add_argument("--teams", type=int, default=4, help="Number of independent teams")
+    parser.add_argument("--parallel", type=int, default=2, help="Maximum teams running concurrently")
+    parser.add_argument("--rounds", type=int, default=2, help="Proposer/critic rounds per team")
+    parser.add_argument("--riso-config", type=Path, help="Override the SDK's riso.yaml path")
     args = parser.parse_args()
     if not args.question.strip() or min(args.teams, args.rounds, args.parallel) < 1:
         parser.error("Provide a nonempty question and positive counts")
