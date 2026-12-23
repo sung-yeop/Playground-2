@@ -1,0 +1,5 @@
+/outputs/
+/.venv/
+/*.whl
+/**/recordings/
+/**/download/
